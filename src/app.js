@@ -101,7 +101,7 @@ function openCalendar(current,onPick){
 /* ---------- agenda ---------- */
 /* Program salon: săptămânile alternează dimineața / după-amiaza (luni 12.10.2026 = dimineața).
    Sâmbăta 09:00–18:00, duminica 09:00–14:00. În afara programului rândurile sunt gri, dar se pot face programări. */
-const GRID=["08:00","20:00"];
+const GRID=["05:00","23:00"]; // rândurile din afara programului sunt gri, dar se pot folosi oricând
 const SCHEDULE={ref:"2026-10-12",morning:["08:00","14:00"],afternoon:["14:00","20:00"],sat:["09:00","18:00"],sun:["09:00","14:00"]};
 function workRange(ds){const d=new Date(ds+"T12:00:00"),dow=d.getDay();
   if(dow===6)return SCHEDULE.sat.map(toMin);if(dow===0)return SCHEDULE.sun.map(toMin);
