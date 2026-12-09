@@ -40,7 +40,7 @@ function goodPhone(t){const d=t.replace(/\D/g,"");return (/^0\d{9}$/.test(d))||(
 function splitClient(v){v=String(v||"").trim();const m=v.match(/^(.*?)[\s,;-]*((?:\+?\d[\d\s.\-]{5,}\d))$/);
   if(!m)return {name:v,phone:""};
   let name=m[1],ph=m[2];
-  const parts=ph.split(/(?<=\d)[\s]+(?=[\d+])/);
+  const parts=ph.split(/\s+/).filter(Boolean); // fără lookbehind: iPhone-urile mai vechi nu-l înțeleg
   if(!goodPhone(ph.replace(/[\s.\-]/g,"")))for(let i=1;i<parts.length;i++){const rest=parts.slice(i).join(" ");
     if(goodPhone(rest.replace(/[\s.\-]/g,""))){name=(name+" "+parts.slice(0,i).join(" "));ph=rest;break}}
   return {name:name.trim(),phone:ph.trim()}}
@@ -263,7 +263,12 @@ function openAppt(a,pre){
   f("#fSvc").onclick=()=>openServicePicker(staff,svcIn.value,s=>{svcIn.value=s.name;if(s.dur)f("#fDur").innerHTML=durOptions(s.dur);showSvc();check();updContact()});
 
   /* contact buttons */
-  const current=()=>({...splitClient(f("#fClient").value),date,start:f("#fStart").value,staff,service:svcIn.value.trim()});
+  /* Dacă s-a scris doar numele unei cliente cunoscute, numărul ei se ia din lista de cliente. */
+  const knownPhone=name=>{const n=fold(name).trim();if(!n)return "";
+    const hit=S.clients.filter(c=>fold(c.name).trim()===n||(c.alias||[]).some(x=>fold(x).trim()===n));
+    return hit.length===1?hit[0].phone||"":""};
+  const current=()=>{const sc=splitClient(f("#fClient").value);if(!digits(sc.phone))sc.phone=knownPhone(sc.name);
+    return {...sc,date,start:f("#fStart").value,staff,service:svcIn.value.trim()}};
   const updContact=()=>{const c=current(),ok=digits(c.phone).length>=6;f("#contact").setAttribute("aria-disabled",String(!ok));if(!ok)return;
     const msg=reminder({client:c.name,date:c.date,start:c.start,staff:c.staff,service:c.service});
     f("#cCall").href="tel:"+digits(c.phone);
@@ -289,7 +294,7 @@ function openAppt(a,pre){
   /* remember what was sent (existing appointments only) */
   if(!isNew){const now=()=>new Date().toISOString(),ref=()=>S.db.collection("appointments").doc(a.id);
     f("#cSms").addEventListener("click",()=>ref().update({remindedAt:now(),remindedVia:"sms"}).catch(()=>{}));
-    f("#cSmsD").addEventListener("click",()=>ref().update({confirmRequestedAt:now(),confirmRequestedVia:"manual",phoneKey:digits(splitClient(f("#fClient").value).phone).slice(-9)}).catch(()=>{}));
+    f("#cSmsD").addEventListener("click",()=>ref().update({confirmRequestedAt:now(),confirmRequestedVia:"manual",phoneKey:digits(current().phone).slice(-9)}).catch(()=>{}));
     f("#cWa").addEventListener("click",()=>ref().update({remindedAt:now(),remindedVia:"wa"}).catch(()=>{}));}
 
   /* overlap check */
@@ -302,7 +307,7 @@ function openAppt(a,pre){
       try{await S.db.collection("appointments").doc(a.id).delete();close();toast("Programare ștearsă")}catch(e){toast("Nu s-a putut șterge ("+e.code+")")}}}
   f("#cancelBtn").onclick=close;f("#xBtn").onclick=close;
   f("#apForm").onsubmit=async e=>{e.preventDefault();if(!S.db){toast("Salvarea nu e disponibilă aici");return}
-    const cp=splitClient(f("#fClient").value);
+    const cp=splitClient(f("#fClient").value);if(!digits(cp.phone))cp.phone=knownPhone(cp.name);
     if(!cp.name&&!isBlock(svcIn.value)){f("#fClient").focus();toast("Scrie numele clientei");return}
     const now=new Date().toISOString();
     const data={date,staff,start:f("#fStart").value,dur:Number(f("#fDur").value)||30,
