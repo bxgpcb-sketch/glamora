@@ -37,7 +37,9 @@ function staffName(id){return (STAFF.find(s=>s.id===id)||{}).name||id}
 /* "Maria Pop 0744 123 456" -> {name:"Maria Pop", phone:"0744 123 456"} */
 /* "Ecaterina 2 0712 345 678" -> {name:"Ecaterina 2", phone:"0712 345 678"}: cifrele dinaintea unui număr valid rămân în nume. */
 function goodPhone(t){const d=t.replace(/\D/g,"");return (/^0\d{9}$/.test(d))||(/^(\+|00|40)/.test(t)&&d.length>=11&&d.length<=15)}
-function splitClient(v){v=String(v||"").trim();const m=v.match(/^(.*?)[\s,;-]*((?:\+?\d[\d\s.\-]{5,}\d))$/);
+/* Numerele copiate din Contacte / Telefon pe iPhone vin cu caractere invizibile (‭…‬) și spații speciale: le curățăm. */
+function cleanInput(v){return String(v||"").replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,"").replace(/[\u00A0\u2007\u202F]/g," ").replace(/[()]/g," ").replace(/\s+/g," ").trim()}
+function splitClient(v){v=cleanInput(v);const m=v.match(/^(.*?)[\s,;-]*((?:\+?\d[\d\s.\-]{5,}\d))$/);
   if(!m)return {name:v,phone:""};
   let name=m[1],ph=m[2];
   const parts=ph.split(/\s+/).filter(Boolean); // fără lookbehind: iPhone-urile mai vechi nu-l înțeleg
