@@ -314,7 +314,8 @@ function openAppt(a,pre){
     const now=new Date().toISOString();
     const data={date,staff,start:f("#fStart").value,dur:Number(f("#fDur").value)||30,
       client:cp.name,phone:cp.phone,phoneKey:digits(cp.phone).slice(-9),service:svcIn.value.trim(),status,note:f("#fNote").value.trim(),updatedAt:now,createdAt:a.createdAt||now};
-    const auto=isNew&&digits(data.phone).length>=6&&!isBlock(data.service)&&S.autoSms&&S.autoSms[staff];
+    const mineHere=APP&&S.profile?.staff===staff; // salvată chiar din aplicația ei: pleacă pe loc
+    const auto=isNew&&digits(data.phone).length>=6&&!isBlock(data.service)&&S.autoSms&&S.autoSms[staff]&&(mineHere||phoneAlive(staff));
     if(auto)data.needsConfirm=staff;
     f("#saveBtn").disabled=true;
     try{let id=a.id;if(isNew)id=(await S.db.collection("appointments").add(data)).id;else{const {id:_omit,...prev}=a;await S.db.collection("appointments").doc(a.id).set({...prev,...data})}
@@ -322,7 +323,7 @@ function openAppt(a,pre){
       if(auto){close();
         if(APP&&S.profile?.staff===staff){try{APP.newAppointment(id)}catch(e){}toast("Salvată · SMS de confirmare trimis automat")}
         else toast("Salvată · SMS-ul pleacă automat de pe telefonul lui "+staffName(staff));return}
-      if(isNew&&digits(data.phone).length>=6&&!isBlock(data.service)){showAccepted(id,data);return}
+      if(isNew&&digits(data.phone).length>=6&&!isBlock(data.service)){showAccepted(id,data,S.autoSms&&S.autoSms[staff]&&!mineHere?phoneWarn(staff):"");return}
       close();toast("Programare salvată")}
     catch(err){f("#saveBtn").disabled=false;toast(err.code==="permission-denied"?"Nu ai drept de modificare":"Nu s-a salvat ("+err.code+")")}};
   function close(){m.hidden=true;m.innerHTML="";lockScroll(false)}
@@ -379,12 +380,24 @@ function openServicePicker(staff,current,onPick){
 }
 
 /* ---------- after saving a new appointment: send the confirmation from the stylist's own phone ---------- */
-function showAccepted(id,a){
+/* Telefonul Android al colegei scrie la fiecare verificare automată (cam la 15 min) în config/salon.autoSmsAt.
+   Dacă n-a mai dat semn de 3 ore, confirmarea se trimite manual, ca să nu rămână clienta fără mesaj. */
+function phoneLast(staff){const v=String((S.autoSmsAt||{})[staff]||"").split("|")[0];const t=Date.parse(v);return isNaN(t)?null:t}
+function phoneAlive(staff){const t=phoneLast(staff);if(t===null)return true; // aplicație veche, fără semn: ca înainte
+  return Date.now()-t<3*3600e3}
+function phoneWarn(staff){const t=phoneLast(staff);
+  return "Telefonul "+staffName(staff)+" "+(t?"nu a mai verificat de "+agoText(t):"nu a dat semn")+", așa că SMS-ul nu pleacă automat. Deschide Glamora pe telefonul ei."}
+function phoneStatus(){return ["tina","irina"].map(st=>{const t=phoneLast(st),on=S.autoSms&&S.autoSms[st];
+    const ok=on&&t&&Date.now()-t<3*3600e3;
+    return `<span style="color:${ok?"var(--ok)":"var(--bad)"}">${ok?"●":"○"}</span> Telefon ${esc(staffName(st))}: ${!on?"SMS automat oprit":t?"verificat acum "+agoText(t):"fără semn (versiune veche)"}`}).join("<br>")}
+function agoText(t){const m=Math.round((Date.now()-t)/60000);return m<60?m+" min":m<48*60?Math.round(m/60)+" ore":Math.round(m/1440)+" zile"}
+function showAccepted(id,a,stale){
   const m=$("#modal"),msg=confirmation(a),num=digits(a.phone);
   m.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="okTitle">
     <div class="sheet-head"><h2 id="okTitle">✓ Programare salvată</h2><button type="button" class="btn ghost icon" id="xBtn" aria-label="Închide">✕</button></div>
     <div class="sheet-body">
       <p style="margin:0 0 6px"><b>${esc(a.client)}</b> · <span class="num">${esc(a.phone)}</span></p>
+      ${stale?`<p class="warn" style="margin:0 0 10px">${esc(stale)}</p>`:""}
       <p class="sub" style="margin:0 0 14px;color:var(--muted)">Trimite-i confirmarea de pe telefonul tău. Se deschide mesajul gata scris, tu apeși doar „Trimite”.</p>
       <div style="background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px">${esc(msg)}</div>
       <div style="display:grid;gap:10px;margin-top:16px">
@@ -525,6 +538,7 @@ function openReminders(day){
     <div class="sheet-head"><h2 id="rTitle">Reamintiri</h2><button type="button" class="btn ghost icon" id="xBtn" aria-label="Închide">✕</button></div>
     <div class="sheet-body">
       <div class="field"><span class="lbl">Programări din ziua</span><button type="button" class="pick" id="rDate"></button></div>
+      <p class="hint" style="margin:10px 0 0;font-size:13px">${phoneStatus()}</p>
       <p class="hint" id="rCount" style="margin:10px 0 0"></p>
       <div id="rList"></div>
     </div></div>`;
@@ -653,7 +667,7 @@ function startData(){
   S.db=db;
   subs.push(db.doc("config/salon").onSnapshot(s=>{
     if(!s.exists){if(!s.fromCache&&!seeded){seeded=true;db.doc("config/salon").set(DEFAULTS).catch(()=>{})}return}
-    const d=s.data();S.services=Array.isArray(d.services)?d.services:[];if(d.hours)S.hours=d.hours;S.autoSms=d.autoSms||{};renderGrid();
+    const d=s.data();S.services=Array.isArray(d.services)?d.services:[];if(d.hours)S.hours=d.hours;S.autoSms=d.autoSms||{};S.autoSmsAt=d.autoSmsAt||{};renderGrid();
     if(d.templatesVersion!==TPL_VERSION&&!S.tplSaving){S.tplSaving=true;db.doc("config/salon").update({templates:TEMPLATES,templatesVersion:TPL_VERSION}).catch(()=>{}).finally(()=>{S.tplSaving=false})}},e=>dataError(e,"Setările")));
   let idxChecked=false;
   subs.push(db.collection("clientIndex").onSnapshot(s=>{

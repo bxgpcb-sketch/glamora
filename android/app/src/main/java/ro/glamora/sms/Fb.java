@@ -131,6 +131,15 @@ public class Fb {
         request("PATCH", url, new JSONObject().put("fields", fields).toString(), "application/json", token(c));
     }
 
+    /** Set one string inside a map field, e.g. config/salon autoSmsAt.irina = "2026-12-11T10:00:00Z". */
+    public static void setMapString(Context c, String path, String mapField, String key, String value) throws Exception {
+        String url = DOCS + "/" + path + "?currentDocument.exists=true&updateMask.fieldPaths="
+                + URLEncoder.encode(mapField + "." + key, "UTF-8");
+        JSONObject inner = new JSONObject().put(key, new JSONObject().put("stringValue", value));
+        JSONObject fields = new JSONObject().put(mapField, new JSONObject().put("mapValue", new JSONObject().put("fields", inner)));
+        request("PATCH", url, new JSONObject().put("fields", fields).toString(), "application/json", token(c));
+    }
+
     /** Documents of a collection where field == value. */
     public static List<Doc> where(Context c, String collection, String field, String value) throws Exception {
         JSONObject q = new JSONObject("{\"structuredQuery\":{\"from\":[{\"collectionId\":" + JSONObject.quote(collection) + "}],"

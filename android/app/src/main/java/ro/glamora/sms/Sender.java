@@ -249,6 +249,8 @@ public class Sender {
             boolean on = p.getBoolean("autoConfirm", true)
                     && c.checkSelfPermission(android.Manifest.permission.SEND_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED;
             Fb.setFlag(c, "config/salon", "autoSms", staff, on);
+            // semn de viață: site-ul vede când a verificat ultima dată telefonul colegei
+            try { Fb.setMapString(c, "config/salon", "autoSmsAt", staff, iso() + "|" + Updater.currentName(c)); } catch (Exception ignored) { }
         } catch (Exception e) {
             log(c, "Nu pot salva setarea automată: " + e.getMessage());
         }
