@@ -156,6 +156,8 @@ public class Sender {
             int hour = now.get(Calendar.HOUR_OF_DAY);
             int sendHour = p.getInt("sendHour", 10);
             if (!force && (hour < sendHour || hour >= 21)) return null; // outside the sending window, stay quiet
+            if (!force && System.currentTimeMillis() - p.getLong("runAt", 0) < 55L * 60 * 1000) return null; // cel mult o dată pe oră
+            p.edit().putLong("runAt", System.currentTimeMillis()).apply();
             if (c.checkSelfPermission(android.Manifest.permission.SEND_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 return "Lipsește permisiunea de trimitere SMS.";
 
@@ -178,6 +180,7 @@ public class Sender {
                 if (!a.str("confirmRequestedAt").isEmpty() || sentIds.has(a.id)) continue;
 
                 sendSms(c, number(phone), message(c, a), "reamintire " + a.str("client"));
+                markMissed(c, key(phone), false);
                 sentIds.put(a.id, date);
                 pending.put(key(phone), new JSONObject().put("id", a.id).put("date", date).put("client", a.str("client")));
                 p.edit().putString("sentIds", sentIds.toString()).putString("pending", pending.toString()).apply();
@@ -298,6 +301,24 @@ public class Sender {
         } catch (Exception ignored) { }
     }
 
+    /* ---- economie de citiri Firestore ----
+       Un „1/0/da/nu” de la un număr (sau nume) pentru care nu s-a găsit nimic nu mai e căutat în baza de date
+       timp de 12 ore. Înainte, fiecare astfel de mesaj (ex. „Nu” de la o prietenă pe WhatsApp) era căutat
+       din nou la fiecare 15 minute, în 8 zile de programări: zeci de mii de citiri pe zi. */
+    static final long NO_MATCH_MS = 12L * 3600 * 1000;
+    static boolean recentlyMissed(Context c, String k) {
+        try { return System.currentTimeMillis() - new JSONObject(prefs(c).getString("noMatch", "{}")).optLong(k, 0) < NO_MATCH_MS; }
+        catch (Exception e) { return false; }
+    }
+    static void markMissed(Context c, String k, boolean missed) {
+        try {
+            JSONObject o = new JSONObject(prefs(c).getString("noMatch", "{}"));
+            if (missed) o.put(k, System.currentTimeMillis()); else o.remove(k);
+            if (o.length() > 400) o = new JSONObject();
+            prefs(c).edit().putString("noMatch", o.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
     /** Status a reply means: "confirmata", "anulata" or null when it isn't a 1/0 answer. */
     static String replyStatus(String body) {
         String b = plain(body).trim().toLowerCase(Locale.ROOT);
@@ -323,25 +344,13 @@ public class Sender {
             String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new java.util.Date());
             String staff = p.getString("staff", "");
             Fb.Doc best = null;
-            for (Fb.Doc a : Fb.where(c, "appointments", "phoneKey", k)) {
+            boolean skipDb = recentlyMissed(c, k);
+            if (!skipDb) for (Fb.Doc a : Fb.where(c, "appointments", "phoneKey", k)) {
                 if (a.str("confirmRequestedAt").isEmpty()) continue;
                 if (a.str("date").compareTo(today) < 0) continue;
                 if (!a.str("replyAt").isEmpty()) continue;
                 boolean mine = staff.isEmpty() || staff.equals(a.str("staff"));
                 if (best == null || (mine && !staff.equals(best.str("staff"))) || (mine == staff.equals(best.str("staff")) && a.str("date").compareTo(best.str("date")) < 0)) best = a;
-            }
-            if (best == null && !staff.isEmpty()) {
-                Calendar d = Calendar.getInstance();
-                SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
-                for (int i = 0; i < 8 && best == null; i++) {
-                    for (Fb.Doc a : Fb.appointments(c, f.format(d.getTime()), staff)) {
-                        if (!k.equals(key(a.str("phone")))) continue;
-                        if (a.str("confirmRequestedAt").isEmpty() || !a.str("replyAt").isEmpty()) continue;
-                        best = a;
-                        break;
-                    }
-                    d.add(Calendar.DAY_OF_MONTH, 1);
-                }
             }
             String id = best == null ? null : best.id;
             String client = best == null ? "" : best.str("client");
@@ -356,6 +365,7 @@ public class Sender {
                 }
             }
             if (id == null) {
+                if (!skipDb) markMissed(c, k, true);
                 // keep it and try again later (e.g. after the appointment is saved again)
                 JSONObject un = new JSONObject(p.getString("unmatched", "{}"));
                 String uk = msgId + "@" + (when / 600000L);
@@ -364,6 +374,7 @@ public class Sender {
                 p.edit().putString("unmatched", un.toString()).apply();
                 return first ? "Răspuns „" + body.trim() + "” de la …" + k.substring(Math.max(0, k.length() - 4)) + ": nu am găsit încă programarea; reîncerc automat." : null;
             }
+            markMissed(c, k, false);
             seen.put(msgId, when);
             if (seen.length() > 300) seen = new JSONObject();
             JSONObject un = new JSONObject(p.getString("unmatched", "{}"));
@@ -409,10 +420,11 @@ public class Sender {
             String staff = p.getString("staff", "");
             if (staff.isEmpty()) staff = loadStaff(c);
             if (staff.isEmpty()) return null;
+            if (recentlyMissed(c, "n:" + name)) return null;
             Calendar d = Calendar.getInstance();
             SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
             List<Fb.Doc> hits = new ArrayList<>();
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0; i < 3; i++) { // reamintirea pleacă cu o zi înainte: azi, mâine, poimâine
                 for (Fb.Doc a : Fb.appointments(c, f.format(d.getTime()), staff)) {
                     if (a.str("confirmRequestedAt").isEmpty() || !a.str("replyAt").isEmpty()) continue;
                     String cn = fold(a.str("client"));
@@ -422,6 +434,7 @@ public class Sender {
                 if (!hits.isEmpty()) break;
                 d.add(Calendar.DAY_OF_MONTH, 1);
             }
+            if (hits.isEmpty()) markMissed(c, "n:" + name, true);
             if (hits.size() != 1) return hits.isEmpty() ? null : "Răspuns „" + body.trim() + "” de la " + sender + ": mai multe programări cu numele acesta, marchează manual.";
             Fb.Doc a = hits.get(0);
             Map<String, String> upd = new HashMap<>();
@@ -440,6 +453,9 @@ public class Sender {
     /** Tries again the replies that had no matching appointment (kept up to 3 days). */
     static void retryUnmatched(Context c) {
         try {
+            long last = prefs(c).getLong("retryAt", 0);
+            if (System.currentTimeMillis() - last < 3L * 3600 * 1000) return;
+            prefs(c).edit().putLong("retryAt", System.currentTimeMillis()).apply();
             JSONObject un = new JSONObject(prefs(c).getString("unmatched", "{}"));
             long limit = System.currentTimeMillis() - 3L * 24 * 3600 * 1000;
             List<String> ids = new ArrayList<>();

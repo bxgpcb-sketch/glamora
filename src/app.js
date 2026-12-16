@@ -160,9 +160,9 @@ async function dataError(e,what){
 function centerMyColumn(){const i=STAFF.findIndex(x=>x.id===S.profile?.staff);if(i<0)return;
   const sc=$("#scroller");if(!sc)return;const cw=sc.scrollWidth/STAFF.length;
   sc.scrollLeft=Math.max(0,Math.min(sc.scrollWidth-sc.clientWidth,i*cw+cw/2-sc.clientWidth/2))}
-/* Programările se țin în memorie pentru o fereastră de zile (3 în urmă, 10 înainte),
+/* Programările se țin în memorie pentru o fereastră de zile (1 în urmă, 4 înainte),
    ca trecerea de la o zi la alta să fie instantă. Fereastra se mută când te apropii de margine. */
-const WIN_BACK=3,WIN_FWD=10;
+const WIN_BACK=1,WIN_FWD=4; // fereastră mică: fiecare deschidere a aplicației citește mai puține programări (cota zilnică Firestore)
 function showDay(){S.appts=(S.allAppts||[]).filter(a=>a.date===S.date);renderGrid()}
 function subscribeDay(){
   const c=S.date,from=shiftDate(c,-WIN_BACK),to=shiftDate(c,WIN_FWD);
@@ -174,7 +174,7 @@ function subscribeDay(){
 }
 function goDate(d){S.date=d;
   const w=S.win;
-  if(S.db&&w&&d>=shiftDate(w.from,1)&&d<=shiftDate(w.to,-2)){S.needScroll=true;showDay();return} // already loaded: instant
+  if(S.db&&w&&d>=w.from&&d<=w.to){S.needScroll=true;showDay();return} // already loaded: instant
   subscribeDay()}
 $("#prevDay").onclick=()=>goDate(shiftDate(S.date,-1));
 $("#nextDay").onclick=()=>goDate(shiftDate(S.date,1));
