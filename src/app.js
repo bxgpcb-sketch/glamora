@@ -428,12 +428,15 @@ function searchPeople(q,max){const fq=fold(q),dq=digits(q),seen=new Set(),out=[]
 function openSmsSettings(){
   const m=$("#modal");let st={};
   const read=()=>{try{st=JSON.parse(APP.getSettings())}catch(e){st={}}};read();
+  const testBlock=()=>st.hasTest?`<h3 class="sec">Test</h3>
+        <div style="display:flex;gap:8px;margin-top:6px"><input id="sTestNr" type="tel" inputmode="tel" placeholder="Numărul tău, ex. 07…" style="flex:1;min-width:0"><button class="btn primary" id="sTest">Trimite test</button></div>
+        <p class="hint" style="font-size:13px;margin:6px 0 0">Trimite un SMS de probă de pe acest telefon. Rezultatul (plecat / eroare) apare în „Ce s-a trimis / primit”.${st.smsOk?"":" Întâi permite SMS când îți cere telefonul."}</p>`:"";
   const draw=()=>{const me=S.profile?.staff;
     const can=me==="tina"||me==="irina";
     m.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sTitle">
       <div class="sheet-head"><h2 id="sTitle">SMS automate</h2><button type="button" class="btn ghost icon" id="xBtn" aria-label="Închide">✕</button></div>
       <div class="sheet-body">
-      ${!me?`<p class="warn">Alege mai întâi cine ești (Detalii cont → Schimbă cine sunt).</p>`:!can?`<p class="hint" style="font-size:14px">Pentru ${esc(staffName(me))} mesajele se trimit manual (SMS / SMS detaliat).</p>`:`
+      ${!S.profile?`<p class="warn">Alege mai întâi cine ești (Detalii cont → Schimbă cine sunt).</p>`:!can?`<p class="hint" style="font-size:14px">${me?`Pentru ${esc(staffName(me))} mesajele se trimit manual (SMS / SMS detaliat).`:""} Pe acest telefon nu se trimit SMS-uri automate către cliente.</p>${testBlock()}<h3 class="sec">Ce s-a trimis / primit</h3><pre class="smslog">${esc(st.log||"Nimic încă.")}</pre>`:`
         <p class="hint" style="font-size:14px;margin:0 0 6px">Mesajele pleacă de pe numărul acestui telefon, doar pentru programările lui ${esc(staffName(me))}.</p>
         <label class="tog"><input type="checkbox" id="sConf" ${st.confirm?"checked":""}><span><b>Confirmare la programare nouă</b><small>„Programarea dvs. a fost acceptată…”, imediat după salvare</small></span></label>
         <label class="tog"><input type="checkbox" id="sRem" ${st.remind?"checked":""}><span><b>Reamintire cu o zi înainte (1/0)</b><small>Răspunsul 1 sau 0 colorează programarea</small></span></label>
@@ -453,9 +456,7 @@ function openSmsSettings(){
 `:`<p class="warn">Actualizează aplicația (banda de sus sau butonul de mai jos) ca să vezi verificările.</p>`}
         <p class="hint" style="font-size:13px;margin:8px 0 0">Dacă clientele răspund dar nu apare nimic aici, oprește „Funcțiile de chat” (RCS) din aplicația de mesaje: răspunsurile prin chat nu sunt SMS.</p>
         <button class="btn" id="sNow" style="width:100%;margin-top:14px">Trimite acum reamintirile pentru mâine</button>
-        ${st.hasTest?`<h3 class="sec">Test</h3>
-        <div style="display:flex;gap:8px;margin-top:6px"><input id="sTestNr" type="tel" inputmode="tel" placeholder="Numărul tău, ex. 07…" style="flex:1;min-width:0"><button class="btn primary" id="sTest">Trimite test</button></div>
-        <p class="hint" style="font-size:13px;margin:6px 0 0">Trimite un SMS de probă. Rezultatul (plecat / eroare) apare mai jos, în „Ce s-a trimis / primit”.</p>`:""}
+        ${testBlock()}
         <h3 class="sec">Aplicație</h3>
         <div class="kv"><span>Versiune</span><b>${esc(st.version||"?")}${st.updateAvailable?` → ${esc(st.latest)} disponibilă`:""}</b></div>
         <button class="btn" id="sUpd" style="width:100%;margin-top:8px">${st.updateAvailable?"Actualizează acum":"Caută actualizare"}</button>
@@ -463,6 +464,7 @@ function openSmsSettings(){
         <pre class="smslog">${esc(st.log||"Nimic încă.")}</pre>`}
       </div></div>`;
     $("#xBtn").onclick=close;
+    const tb=$("#sTest");if(tb)tb.onclick=()=>{if(!st.smsOk){APP.requestSmsPermission();return}APP.testSms($("#sTestNr").value);toast("Se trimite testul…");setTimeout(()=>{read();if(!m.hidden)draw()},6000)};
     if(!can)return;
     const save=()=>{try{APP.setSettings(JSON.stringify({confirm:$("#sConf").checked,remind:$("#sRem").checked,sendHour:Number($("#sHour").value)}))}catch(e){}};
     $("#sConf").onchange=save;$("#sRem").onchange=save;$("#sHour").onchange=save;
@@ -472,7 +474,6 @@ function openSmsSettings(){
     const ch=$("#sChat");if(ch)ch.onclick=()=>APP.openChatAccess();
     const inf=$("#sInfo");if(inf)inf.onclick=e=>{e.preventDefault();APP.openAppInfo()};
     const chk=$("#sCheck");if(chk)chk.onclick=()=>{APP.checkReplies();toast("Se verifică mesajele…");setTimeout(()=>{read();if(!m.hidden)draw()},4000)};
-    const tb=$("#sTest");if(tb)tb.onclick=()=>{APP.testSms($("#sTestNr").value);toast("Se trimite testul…");setTimeout(()=>{read();if(!m.hidden)draw()},6000)};
     $("#sNow").onclick=()=>{APP.runNow();toast("Se trimit…");setTimeout(()=>{read();if(!m.hidden)draw()},5000)};
   };
   const close=()=>{m.hidden=true;m.innerHTML="";lockScroll(false);window.glamoraRefresh=null};
