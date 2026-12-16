@@ -55,6 +55,10 @@
             android:grantUriPermissions="true" />
 
         <receiver
+            android:name=".SmsSent"
+            android:exported="false" />
+
+        <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
 

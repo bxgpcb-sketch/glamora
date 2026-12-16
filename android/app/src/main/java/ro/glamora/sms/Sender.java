@@ -104,13 +104,37 @@ public class Sender {
         return s.equals("pauza") || s.equals("ocupat");
     }
 
-    static void sendSms(Context c, String phone, String text) {
-        SmsManager sms;
-        if (android.os.Build.VERSION.SDK_INT >= 31) sms = c.getSystemService(SmsManager.class);
-        else sms = SmsManager.getDefault();
+    static void sendSms(Context c, String phone, String text) { sendSms(c, phone, text, null); }
+
+    static int reqCode = (int) (System.currentTimeMillis() & 0xffff);
+
+    /** Sends from this phone's SMS SIM; the result (sent / error) is logged by SmsSent. */
+    static void sendSms(Context c, String phone, String text, String what) {
+        SmsManager sms = null;
+        try {
+            int sub = android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId();
+            if (sub != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                if (android.os.Build.VERSION.SDK_INT >= 31) sms = c.getSystemService(SmsManager.class).createForSubscriptionId(sub);
+                else sms = SmsManager.getSmsManagerForSubscriptionId(sub);
+            } else {
+                log(c, "Atenție: telefonul nu are o cartelă SIM aleasă pentru SMS (Setări → SIM-uri → SMS). Încerc cu cartela principală.");
+            }
+        } catch (Throwable ignored) { }
+        if (sms == null) {
+            if (android.os.Build.VERSION.SDK_INT >= 31) sms = c.getSystemService(SmsManager.class);
+            else sms = SmsManager.getDefault();
+        }
+        String tail = phone.length() > 4 ? "…" + phone.substring(phone.length() - 4) : phone;
         ArrayList<String> parts = sms.divideMessage(text);
-        if (parts.size() == 1) sms.sendTextMessage(phone, null, text, null, null);
-        else sms.sendMultipartTextMessage(phone, null, parts, null, null);
+        ArrayList<android.app.PendingIntent> sent = new ArrayList<>();
+        for (int i = 0; i < parts.size(); i++) {
+            android.content.Intent in = new android.content.Intent(c, SmsSent.class)
+                    .putExtra("to", tail).putExtra("what", (what == null ? "" : what) + (parts.size() > 1 ? " (partea " + (i + 1) + "/" + parts.size() + ")" : ""));
+            sent.add(android.app.PendingIntent.getBroadcast(c, reqCode++, in,
+                    android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_ONE_SHOT));
+        }
+        if (parts.size() == 1) sms.sendTextMessage(phone, null, text, sent.get(0), null);
+        else sms.sendMultipartTextMessage(phone, null, parts, sent, null);
     }
 
     static String iso() {
@@ -153,7 +177,7 @@ public class Sender {
                 if ("anulata".equals(a.str("status"))) continue;
                 if (!a.str("confirmRequestedAt").isEmpty() || sentIds.has(a.id)) continue;
 
-                sendSms(c, number(phone), message(c, a));
+                sendSms(c, number(phone), message(c, a), "reamintire " + a.str("client"));
                 sentIds.put(a.id, date);
                 pending.put(key(phone), new JSONObject().put("id", a.id).put("date", date).put("client", a.str("client")));
                 p.edit().putString("sentIds", sentIds.toString()).putString("pending", pending.toString()).apply();
@@ -211,7 +235,7 @@ public class Sender {
                     || a.str("date").compareTo(today) < 0) { clearNeeds(c, id); return null; }
             if (c.checkSelfPermission(android.Manifest.permission.SEND_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 return "Lipsește permisiunea SMS: confirmarea pentru " + a.str("client") + " nu a plecat.";
-            sendSms(c, number(a.str("phone")), confirmationText(c, a));
+            sendSms(c, number(a.str("phone")), confirmationText(c, a), "confirmare " + a.str("client"));
             done.put(id, a.str("date"));
             p.edit().putString("confirmed", done.toString()).apply();
             Map<String, String> upd = new HashMap<>();

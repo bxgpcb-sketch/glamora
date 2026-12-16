@@ -453,6 +453,9 @@ function openSmsSettings(){
 `:`<p class="warn">Actualizează aplicația (banda de sus sau butonul de mai jos) ca să vezi verificările.</p>`}
         <p class="hint" style="font-size:13px;margin:8px 0 0">Dacă clientele răspund dar nu apare nimic aici, oprește „Funcțiile de chat” (RCS) din aplicația de mesaje: răspunsurile prin chat nu sunt SMS.</p>
         <button class="btn" id="sNow" style="width:100%;margin-top:14px">Trimite acum reamintirile pentru mâine</button>
+        ${st.hasTest?`<h3 class="sec">Test</h3>
+        <div style="display:flex;gap:8px;margin-top:6px"><input id="sTestNr" type="tel" inputmode="tel" placeholder="Numărul tău, ex. 07…" style="flex:1;min-width:0"><button class="btn primary" id="sTest">Trimite test</button></div>
+        <p class="hint" style="font-size:13px;margin:6px 0 0">Trimite un SMS de probă. Rezultatul (plecat / eroare) apare mai jos, în „Ce s-a trimis / primit”.</p>`:""}
         <h3 class="sec">Aplicație</h3>
         <div class="kv"><span>Versiune</span><b>${esc(st.version||"?")}${st.updateAvailable?` → ${esc(st.latest)} disponibilă`:""}</b></div>
         <button class="btn" id="sUpd" style="width:100%;margin-top:8px">${st.updateAvailable?"Actualizează acum":"Caută actualizare"}</button>
@@ -469,6 +472,7 @@ function openSmsSettings(){
     const ch=$("#sChat");if(ch)ch.onclick=()=>APP.openChatAccess();
     const inf=$("#sInfo");if(inf)inf.onclick=e=>{e.preventDefault();APP.openAppInfo()};
     const chk=$("#sCheck");if(chk)chk.onclick=()=>{APP.checkReplies();toast("Se verifică mesajele…");setTimeout(()=>{read();if(!m.hidden)draw()},4000)};
+    const tb=$("#sTest");if(tb)tb.onclick=()=>{APP.testSms($("#sTestNr").value);toast("Se trimite testul…");setTimeout(()=>{read();if(!m.hidden)draw()},6000)};
     $("#sNow").onclick=()=>{APP.runNow();toast("Se trimit…");setTimeout(()=>{read();if(!m.hidden)draw()},5000)};
   };
   const close=()=>{m.hidden=true;m.innerHTML="";lockScroll(false);window.glamoraRefresh=null};

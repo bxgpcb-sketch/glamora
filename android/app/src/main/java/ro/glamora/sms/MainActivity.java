@@ -158,6 +158,7 @@ public class MainActivity extends Activity {
             try {
                 return new JSONObject()
                         .put("confirm", p.getBoolean("autoConfirm", true))
+                        .put("hasTest", true)
                         .put("remind", p.getBoolean("enabled", true))
                         .put("sendHour", p.getInt("sendHour", 10))
                         .put("smsOk", smsOk())
@@ -267,6 +268,18 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 Sender.log(MainActivity.this, Sender.scanInbox(MainActivity.this, true));
                 runOnUiThread(() -> web.evaluateJavascript("window.glamoraRefresh&&window.glamoraRefresh()", null));
+            }).start();
+        }
+
+        /** "Trimite SMS de test": proves this phone can send; the result shows in the log. */
+        @JavascriptInterface
+        public void testSms(String to) {
+            new Thread(() -> {
+                String n = Sender.number(to == null ? "" : to);
+                if (n.length() < 9) { Sender.log(MainActivity.this, "Test: numărul nu e bun."); return; }
+                if (!smsOk()) { Sender.log(MainActivity.this, "Test: lipsește permisiunea SMS."); return; }
+                try { Sender.sendSms(MainActivity.this, n, "Test Glamora: SMS-urile automate merg de pe acest telefon.", "test"); Sender.log(MainActivity.this, "Test pornit către …" + n.substring(n.length() - 4)); }
+                catch (Exception e) { Sender.log(MainActivity.this, "Test eșuat: " + e); }
             }).start();
         }
 
