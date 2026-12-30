@@ -115,15 +115,29 @@ function workLabel(ds){const [a,b]=workRange(ds);return toTime(a)+"–"+toTime(b
 function dayRange(){let s=toMin(GRID[0]),e=toMin(GRID[1]);
   for(const a of S.appts){const m=toMin(a.start);if(isNaN(m))continue;s=Math.min(s,Math.floor(m/60)*60);e=Math.max(e,Math.min(24*60,Math.ceil((m+(a.dur||30))/60)*60))}
   return [s,e]}
+/* Programări care se suprapun la aceeași colegă (ex. o clientă așteaptă vopseaua, alta e pe scaun):
+   se pun una lângă alta, ca să se vadă amândouă. Întoarce id -> {lane, n}. */
+function laneLayout(list){const out=new Map();
+  const items=list.map(a=>({id:a.id,s:toMin(a.start),e:toMin(a.start)+Math.max(STEP,a.dur||30)})).filter(x=>!isNaN(x.s)).sort((x,y)=>x.s-y.s||y.e-x.e);
+  let group=[],ends=[],groupEnd=-1;
+  const flush=()=>{const n=ends.length;group.forEach(g=>out.set(g.id,{lane:g.lane,n}));group=[];ends=[]};
+  for(const it of items){if(it.s>=groupEnd)flush();
+    let lane=ends.findIndex(e=>e<=it.s);if(lane<0){lane=ends.length;ends.push(it.e)}else ends[lane]=it.e;
+    it.lane=lane;group.push(it);groupEnd=Math.max(groupEnd,it.e)}
+  flush();return out}
 function renderGrid(){
   const [start,end]=dayRange(),k=ppm(),H=(end-start)*k,[ws,we]=workRange(S.date);
   let html="";
+  const laneMap={},widths=STAFF.map(st=>{const L=laneLayout(S.appts.filter(a=>a.staff===st.id));laneMap[st.id]=L;
+    const n=Math.min(4,Math.max(1,...[...L.values()].map(x=>x.n)));return n>1?55+145*n:205}); // coloana se lățește când se suprapun programări
   for(const st of STAFF)html+=`<div class="colhead" style="border-bottom-color:${st.color}"><span class="nm">${esc(st.name)}</span><span class="rl">${esc(st.role)}</span></div>`;
   const d=new Date(),nowM=d.getHours()*60+d.getMinutes();
   for(const st of STAFF){let c=`<div class="col" style="height:${H}px" data-staff="${st.id}">`;
     for(let m=start;m<end;m+=STEP)c+=`<button class="slot${m%60===0?" hour":""}${m<ws||m>=we?" off":""}" style="top:${(m-start)*k}px;height:${STEP*k}px;${m===start?"border-top:0":""}" data-t="${toTime(m)}" aria-label="Programare nouă la ${st.name}, ${toTime(m)}">${toTime(m)}</button>`;
     if(S.date===todayStr()&&nowM>=start&&nowM<=end)c+=`<div class="now" style="top:${(nowM-start)*k}px"></div>`;
+    const lanes=laneMap[st.id];
     for(const a of S.appts.filter(a=>a.staff===st.id)){const top=(toMin(a.start)-start)*k+1,h=Math.max(STEP*k-2,(a.dur||30)*k-2);
+      const ln=lanes.get(a.id)||{lane:0,n:1};
       const blk=isBlock(a.service);
       const st2=blk?"":(a.status&&a.status!=="acceptata"?" st-"+a.status:"");
       const mark=blk?"":a.status==="confirmata"?"✓ ":a.status==="anulata"?"✕ ":a.confirmRequestedAt?"⏳ ":"";
@@ -134,9 +148,11 @@ function renderGrid(){
       const body=size==="tiny"
         ?`<span class="row1"><span class="n">${mark}${esc(title)}</span>${svcTxt?`<span class="s">${esc(svcTxt)}</span>`:""}${ntTxt}</span>`
         :`<span class="n">${mark}${esc(title)}</span>${svcTxt?`<span class="s">${esc(svcTxt)}</span>`:""}${ntTxt}${size==="long"?`<span class="t">${esc(a.start)}–${toTime(toMin(a.start)+(a.dur||30))}</span>`:""}`;
-      c+=`<button class="appt ${size}${blk?" block":""}${st2}" data-id="${esc(a.id)}" style="top:${top}px;height:${h}px;border-left-color:${st.color}">${body}</button>`}
+      const pos=ln.n>1?`left:calc(50px + (100% - 53px) * ${ln.lane} / ${ln.n});right:auto;width:calc((100% - 53px) / ${ln.n} - 2px);`:"";
+      c+=`<button class="appt ${size}${blk?" block":""}${st2}${ln.n>1?" side":""}" data-id="${esc(a.id)}" style="top:${top}px;height:${h}px;${pos}border-left-color:${st.color}">${body}</button>`}
     html+=c+`</div>`}
   const g=$("#grid");g.innerHTML=html;
+  g.style.gridTemplateColumns=widths.map(w=>`minmax(${w}px,1fr)`).join(" ");g.style.minWidth=widths.reduce((x,y)=>x+y,0)+"px";
   g.querySelectorAll(".slot").forEach(b=>b.onclick=()=>openAppt(null,{staff:b.parentElement.dataset.staff,start:b.dataset.t}));
   g.querySelectorAll(".appt").forEach(b=>b.onclick=()=>openAppt(S.appts.find(a=>a.id===b.dataset.id)));
   $("#dateLabel").textContent=fmtDate(S.date);
@@ -158,8 +174,8 @@ async function dataError(e,what){
 }
 /* open on the signed-in colleague's column (centred) */
 function centerMyColumn(){const i=STAFF.findIndex(x=>x.id===S.profile?.staff);if(i<0)return;
-  const sc=$("#scroller");if(!sc)return;const cw=sc.scrollWidth/STAFF.length;
-  sc.scrollLeft=Math.max(0,Math.min(sc.scrollWidth-sc.clientWidth,i*cw+cw/2-sc.clientWidth/2))}
+  const sc=$("#scroller");if(!sc)return;const h=document.querySelectorAll("#grid .colhead")[i];if(!h)return;
+  sc.scrollLeft=Math.max(0,Math.min(sc.scrollWidth-sc.clientWidth,h.getBoundingClientRect().left-sc.getBoundingClientRect().left+sc.scrollLeft+h.offsetWidth/2-sc.clientWidth/2))}
 /* Programările se țin în memorie pentru o fereastră de zile (1 în urmă, 4 înainte),
    ca trecerea de la o zi la alta să fie instantă. Fereastra se mută când te apropii de margine. */
 const WIN_BACK=1,WIN_FWD=4; // fereastră mică: fiecare deschidere a aplicației citește mai puține programări (cota zilnică Firestore)
