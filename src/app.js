@@ -720,3 +720,17 @@ authApi.onChange(async user=>{
   if(!S.profile)await pickProfile(false);
 });
 if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+
+/* ---------- versiune nouă publicată: pagina se reîncarcă singură ----------
+   Aplicația (și tab-ul din browser) pot sta deschise zile întregi; fără asta, schimbările ajung abia la repornire. */
+const MY_V=(()=>{try{return new URL(import.meta.url).searchParams.get("v")||""}catch(e){return ""}})();
+let verBusy=false;
+async function checkNewVersion(){if(!MY_V||verBusy||document.hidden)return;verBusy=true;
+  try{const t=await (await fetch("./?nv="+Date.now(),{cache:"no-store"})).text();
+    const v=(t.match(/app\.js\?v=(\d+)/)||[])[1];
+    if(v&&v!==MY_V){const busy=!$("#modal").hidden||!$("#calModal").hidden;
+      if(!busy)location.reload();}}
+  catch(e){}finally{verBusy=false}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkNewVersion()});
+addEventListener("focus",checkNewVersion);
+setInterval(checkNewVersion,10*60*1000);
