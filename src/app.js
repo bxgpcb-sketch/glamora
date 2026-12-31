@@ -129,7 +129,7 @@ function renderGrid(){
   const [start,end]=dayRange(),k=ppm(),H=(end-start)*k,[ws,we]=workRange(S.date);
   let html="";
   const laneMap={},widths=STAFF.map(st=>{const L=laneLayout(S.appts.filter(a=>a.staff===st.id));laneMap[st.id]=L;
-    const n=Math.min(4,Math.max(1,...[...L.values()].map(x=>x.n)));return n>1?55+145*n:205}); // coloana se lățește când se suprapun programări
+    return 205});
   for(const st of STAFF)html+=`<div class="colhead" style="border-bottom-color:${st.color}"><span class="nm">${esc(st.name)}</span><span class="rl">${esc(st.role)}</span></div>`;
   const d=new Date(),nowM=d.getHours()*60+d.getMinutes();
   for(const st of STAFF){let c=`<div class="col" style="height:${H}px" data-staff="${st.id}">`;
@@ -148,8 +148,10 @@ function renderGrid(){
       const body=size==="tiny"
         ?`<span class="row1"><span class="n">${mark}${esc(title)}</span>${svcTxt?`<span class="s">${esc(svcTxt)}</span>`:""}${ntTxt}</span>`
         :`<span class="n">${mark}${esc(title)}</span>${svcTxt?`<span class="s">${esc(svcTxt)}</span>`:""}${ntTxt}${size==="long"?`<span class="t">${esc(a.start)}–${toTime(toMin(a.start)+(a.dur||30))}</span>`:""}`;
-      const pos=ln.n>1?`left:calc(50px + (100% - 53px) * ${ln.lane} / ${ln.n});right:auto;width:calc((100% - 53px) / ${ln.n} - 2px);`:"";
-      c+=`<button class="appt ${size}${blk?" block":""}${st2}${ln.n>1?" side":""}" data-id="${esc(a.id)}" style="top:${top}px;height:${h}px;${pos}border-left-color:${st.color}">${body}</button>`}
+      /* suprapuse: în cascadă, fiecare următoare puțin mai la dreapta, deasupra; din cea de dedesubt rămâne o fâșie cu numele */
+      const off=ln.n>1?(ln.n===2?64:Math.max(40,Math.floor(80/(ln.n-1)))):0,under=ln.n>1&&ln.lane<ln.n-1;
+      const pos=ln.n>1?`left:${50+ln.lane*off}px;z-index:${2+ln.lane};--vis:${off-10}px;`:"";
+      c+=`<button class="appt ${size}${blk?" block":""}${st2}${ln.n>1&&ln.lane>0?" casc":""}${under?" under":""}" data-id="${esc(a.id)}" style="top:${top}px;height:${h}px;${pos}border-left-color:${st.color}">${body}</button>`}
     html+=c+`</div>`}
   const g=$("#grid");g.innerHTML=html;
   g.style.gridTemplateColumns=widths.map(w=>`minmax(${w}px,1fr)`).join(" ");g.style.minWidth=widths.reduce((x,y)=>x+y,0)+"px";
